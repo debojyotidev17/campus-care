@@ -1,6 +1,6 @@
 import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import { z } from 'zod';
-import { getDepartment, getDepartments, Department } from './db.js';
+import { getDepartment, getDepartments, getRoutingRules, Department } from './db.js';
 
 export const categories = ['Scholarship','Finance','Examination','Technical','Student Administration','General inquiry'] as const;
 export type Triage = { category: typeof categories[number]; issueType: string; summary: string; urgency: 'Low'|'Medium'|'High'; missingInfo: string[]; questions: string[]; confidence: number };
@@ -40,14 +40,19 @@ export function routeFor(text: string, category?: Triage['category']): { departm
   // A pending enrollment or document verification is a prerequisite for many awards.
   // Deterministic rules keep final assignment under backend control.
   if (/enrol|enroll|income certificate|verification pending|certificate verification/.test(t)) {
-    const department=getDepartment('student-section')!;
-    return {department,issueType:/income certificate/.test(t)?'Income certificate verification':'Enrollment verification',reason:'The request mentions a student record or verification step that this department handles.'};
+    const issueType = /income certificate/.test(t)?'Income certificate verification':'Enrollment verification';
+    const rule = getRoutingRules().find(r => r.issueType.toLowerCase() === issueType.toLowerCase());
+    const department = (rule ? getDepartment(rule.departmentId) : null) ?? getDepartment('student-section') ?? getDepartments()[0];
+    if (department) return {department,issueType,reason:'The request mentions a student record or verification step that this department handles.'};
   }
   const c=category ?? categoryFor(text);
   const map:Record<Triage['category'],string>={Scholarship:'scholarships',Finance:'accounts',Examination:'examinations',Technical:'it-support','Student Administration':'student-section','General inquiry':'student-section'};
-  const department=getDepartment(map[c])!;
-  const issueType=c==='General inquiry'?'General support inquiry':department.issueTypes.find((it)=>it.toLowerCase().split(' ').some((w)=>w.length>4&&t.includes(w))) ?? department.issueTypes[0];
-  return {department,issueType,reason:`${department.name} handles ${department.description.toLowerCase()}`};
+  const activeDepts = getDepartments();
+  const defaultDept = getDepartment(map[c]) ?? activeDepts[0];
+  const matchedIssue = c==='General inquiry'?'General support inquiry':defaultDept.issueTypes.find((it)=>it.toLowerCase().split(' ').some((w)=>w.length>4&&t.includes(w))) ?? defaultDept.issueTypes[0];
+  const rule = getRoutingRules().find(r => r.issueType.toLowerCase() === matchedIssue.toLowerCase());
+  const department = (rule ? getDepartment(rule.departmentId) : null) ?? defaultDept;
+  return {department,issueType:matchedIssue,reason:`${department.name} handles ${department.description.toLowerCase()}`};
 }
 function fallbackAnalyze(text:string):Triage {
   const category=categoryFor(text), t=text.toLowerCase();
@@ -57,7 +62,7 @@ function fallbackAnalyze(text:string):Triage {
   if(category==='Finance'&&!/transaction|receipt|reference|payment id/.test(t)) missingInfo.push('Transaction reference or receipt');
   if(category==='Examination'&&!/exam name|course|paper|term|semester/.test(t)) missingInfo.push('Exam name and term');
   if(category==='Technical'&&!/error|screenshot|device|browser|message/.test(t)) missingInfo.push('Error message and device/browser');
-  if(category==='Student Administration'&&!/student id|enrol|enroll|certificate|document/.test(t)) missingInfo.push('Student ID and relevant document');
+  if(category==='Student Administration'&&!/enrol|enroll|certificate|document/.test(t)) missingInfo.push('Relevant certificate or verification document');
   if(category==='General inquiry') missingInfo.push('The campus service or outcome you are trying to reach');
   const questions=missingInfo.slice(0,3).map((m)=>m.includes('ID')||m.includes('reference')?`Do you have your ${m.toLowerCase()}?`:`Could you share your ${m.toLowerCase()}?`);
   return addRelevantScholarshipQuestion({category,issueType:route.issueType,summary:text.trim().slice(0,220),urgency,missingInfo,questions,confidence:text.trim().length>30?0.86:0.58},text);
@@ -72,7 +77,11 @@ export async function analyze(text:string):Promise<Triage> {
     const result=await model.generateContent(`Classify this college support request only. Return JSON matching the requested schema. Use only these categories: ${categories.join(', ')}. Urgency is an initial administrative indicator only: High means an explicit time-sensitive deadline, Medium means a current service issue, Low means general information. Never diagnose, infer a crisis, decide eligibility, invent policies, or select a department. Ask up to three concise questions only for information genuinely missing. Keep the summary factual. Confidence is between 0 and 1. Student text: ${text.slice(0,2000)}`);
     const parsed=TriageSchema.safeParse(JSON.parse(result.response.text()));
     if(!parsed.success) return fallback;
-    return addRelevantScholarshipQuestion(parsed.data,text);
+    return addRelevantScholarshipQuestion({
+      ...parsed.data,
+      missingInfo: parsed.data.missingInfo.filter(m => !/\bstudent\s*id\b/i.test(m)),
+      questions: parsed.data.questions.filter(q => !/\bstudent\s*id\b/i.test(q)),
+    },text);
   } catch { return fallback; }
 }
 export function evaluateTriage(text:string, override?:Partial<Triage>) {

@@ -117,3 +117,17 @@ Gemini can suggest an approved category, factual summary, urgency indicator, mis
 ## Before a real campus deployment
 
 Replace the fictional directory with institution-verified information; add authentication and authorization; define privacy, retention, and consent policies; secure the database; set reviewed service deadlines and escalation policies; and validate classification and routing against representative campus requests.
+
+## Demo accounts (Demo login, not institutional authentication)
+
+| Role | Name | Email | Password | Scope |
+| --- | --- | --- | --- | --- |
+| Student | Maya Lin | `maya.student@northstar.edu` | `Student@123` | `STU-1001` |
+| Student | Alex Rivera | `alex.student@northstar.edu` | `Student@123` | `STU-1002` |
+| Student | Priya Nair | `priya.student@northstar.edu` | `Student@123` | `STU-1003` |
+| Staff | Sarah Chen | `scholarships.staff@northstar.edu` | `Staff@123` | Scholarship Department |
+| Staff | Marcus Vance | `studentsection.staff@northstar.edu` | `Staff@123` | Student Section |
+| Staff | Elena Rostova | `accounts.staff@northstar.edu` | `Staff@123` | Accounts Department |
+| Staff | David Okafor | `exams.staff@northstar.edu` | `Staff@123` | Examination Department |
+| Staff | Jordan Patel | `it.staff@northstar.edu` | `Staff@123` | IT Support |
+| Admin | System Administrator | `admin@northstar.edu` | `Admin@123` | Full directory, routing, staff, audit |

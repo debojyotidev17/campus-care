@@ -1,7 +1,7 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { GitFork, LoaderCircle, Plus } from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { GitFork, Plus } from 'lucide-react';
 import { api, Department, formatDate, RoutingRule } from '../lib/api';
-import { Button, Select } from '../components/ui';
+import { Button, LoadingState, Select } from '../components/ui';
 
 export default function AdminRoutingPage() {
   const [rules, setRules] = useState<RoutingRule[]>([]);
@@ -9,9 +9,16 @@ export default function AdminRoutingPage() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [issueType, setIssueType] = useState('');
-  const [category, setCategory] = useState('General inquiry');
-  const [departmentId, setDepartmentId] = useState('');
+
+  // Quick reassign existing issue type from taxonomy
+  const [selectedRuleId, setSelectedRuleId] = useState('');
+  const [selectedRuleDeptId, setSelectedRuleDeptId] = useState('');
+
+  // Add new issue type with category + keywords
+  const [newIssueType, setNewIssueType] = useState('');
+  const [newCategory, setNewCategory] = useState('General inquiry');
+  const [newKeywords, setNewKeywords] = useState('');
+  const [newDeptId, setNewDeptId] = useState('');
 
   const load = async () => {
     setBusy(true);
@@ -20,7 +27,11 @@ export default function AdminRoutingPage() {
       setRules(r);
       setDepartments(d);
       const firstActive = d.find((x) => x.active);
-      if (firstActive && !departmentId) setDepartmentId(firstActive.id);
+      if (firstActive && !newDeptId) setNewDeptId(firstActive.id);
+      if (r.length > 0 && !selectedRuleId) {
+        setSelectedRuleId(r[0].id);
+        setSelectedRuleDeptId(r[0].departmentId);
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -32,7 +43,7 @@ export default function AdminRoutingPage() {
     load();
   }, []);
 
-  const activeDepts = departments.filter((d) => d.active);
+  const activeDepts = useMemo(() => departments.filter((d) => d.active), [departments]);
 
   async function updateRule(ruleId: string, nextDeptId: string) {
     setError('');
@@ -46,15 +57,35 @@ export default function AdminRoutingPage() {
     }
   }
 
+  async function updateSelectedFromTaxonomy(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedRuleId || !selectedRuleDeptId) return;
+    await updateRule(selectedRuleId, selectedRuleDeptId);
+  }
+
   async function createRule(e: FormEvent) {
     e.preventDefault();
     setError('');
     setNotice('');
+    const kwList = newKeywords
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (kwList.length === 0) {
+      setError('Enter at least one comma-separated keyword for the new issue type.');
+      return;
+    }
     try {
-      const created = await api.adminCreateRouting({ issueType, category, departmentId });
+      const created = await api.adminCreateRouting({
+        issueType: newIssueType.trim(),
+        category: newCategory,
+        keywords: kwList,
+        departmentId: newDeptId,
+      });
       setRules((prev) => [...prev, created]);
-      setIssueType('');
-      setNotice(`Created routing rule for "${created.issueType}".`);
+      setNewIssueType('');
+      setNewKeywords('');
+      setNotice(`Added new issue type "${created.issueType}" with keywords.`);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -68,7 +99,7 @@ export default function AdminRoutingPage() {
             <GitFork size={14} /> ADMIN · ROUTING RULES
           </div>
           <h1>Issue-to-Department Routing</h1>
-          <p>Map issue types to active, verified campus departments.</p>
+          <p>Map known issue types to active, verified campus departments or add a new issue type with keywords.</p>
         </div>
       </div>
 
@@ -76,37 +107,66 @@ export default function AdminRoutingPage() {
       {notice && <div className="notice-message">{notice}</div>}
 
       <section className="detail-panel" style={{ marginBottom: '1.5rem' }}>
-        <h3>Add routing rule</h3>
+        <h3>Route known issue type</h3>
+        <form onSubmit={updateSelectedFromTaxonomy} className="admin-inline-form">
+          <Select
+            value={selectedRuleId}
+            onValueChange={(val) => {
+              setSelectedRuleId(val);
+              const found = rules.find((r) => r.id === val);
+              if (found) setSelectedRuleDeptId(found.departmentId);
+            }}
+            placeholder="Select issue type"
+            options={rules.map((r) => ({ value: r.id, label: `${r.issueType} (${r.category})` }))}
+          />
+          <Select
+            value={selectedRuleDeptId}
+            onValueChange={setSelectedRuleDeptId}
+            placeholder="Active department"
+            options={activeDepts.map((d) => ({ value: d.id, label: d.name }))}
+          />
+          <Button type="submit" disabled={!selectedRuleId || !selectedRuleDeptId}>
+            Save route
+          </Button>
+        </form>
+      </section>
+
+      <section className="detail-panel" style={{ marginBottom: '1.5rem' }}>
+        <h3>Add new issue type</h3>
         <form onSubmit={createRule} className="admin-inline-form">
           <input
             required
             placeholder="Issue type (e.g. Library fine)"
-            value={issueType}
-            onChange={(e) => setIssueType(e.target.value)}
+            value={newIssueType}
+            onChange={(e) => setNewIssueType(e.target.value)}
           />
           <Select
-            value={category}
-            onValueChange={setCategory}
+            value={newCategory}
+            onValueChange={setNewCategory}
             options={['Scholarship', 'Finance', 'Examination', 'Technical', 'Student Administration', 'General inquiry'].map(
               (c) => ({ value: c, label: c })
             )}
           />
+          <input
+            required
+            placeholder="Keywords (comma-separated, e.g. library fine, overdue book)"
+            value={newKeywords}
+            onChange={(e) => setNewKeywords(e.target.value)}
+          />
           <Select
-            value={departmentId}
-            onValueChange={setDepartmentId}
+            value={newDeptId}
+            onValueChange={setNewDeptId}
             placeholder="Active department"
             options={activeDepts.map((d) => ({ value: d.id, label: d.name }))}
           />
-          <Button type="submit" disabled={!issueType.trim() || !departmentId}>
-            <Plus size={15} /> Add rule
+          <Button type="submit" disabled={!newIssueType.trim() || !newKeywords.trim() || !newDeptId}>
+            <Plus size={15} /> Add issue type
           </Button>
         </form>
       </section>
 
       {busy ? (
-        <div className="loading-state">
-          <LoaderCircle className="spin" /> Loading routing rules…
-        </div>
+        <LoadingState message="Loading routing rules…" />
       ) : (
         <section className="staff-list-panel">
           <div className="case-table-wrap">
@@ -115,6 +175,7 @@ export default function AdminRoutingPage() {
                 <tr>
                   <th>Issue type</th>
                   <th>Category</th>
+                  <th>Keywords</th>
                   <th>Assigned department (active only)</th>
                   <th>Updated</th>
                 </tr>
@@ -126,6 +187,7 @@ export default function AdminRoutingPage() {
                       <strong>{r.issueType}</strong>
                     </td>
                     <td>{r.category}</td>
+                    <td>{r.keywords.join(', ') || '—'}</td>
                     <td>
                       <Select
                         value={r.departmentId}
@@ -133,7 +195,7 @@ export default function AdminRoutingPage() {
                         options={activeDepts.map((d) => ({ value: d.id, label: d.name }))}
                       />
                     </td>
-                    <td>{formatDate(r.updatedAt)}</td>
+                    <td className="whitespace-nowrap">{formatDate(r.updatedAt)}</td>
                   </tr>
                 ))}
               </tbody>

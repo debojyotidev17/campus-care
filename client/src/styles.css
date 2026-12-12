@@ -332,3 +332,59 @@ h3,.journey-card h3,.panel-title h3,.tracking-head h2,.aside-copy h3{font-family
  .admin-split{grid-template-columns:1fr}
  .admin-form-row{grid-template-columns:1fr}
 }
+
+/* Section D: WCAG AA Contrast (>= 4.5:1), >= 12px small text, 6-card grid & new UI elements */
+:root{--muted:#475850}
+.eyebrow,.campus-chip,.trust-line,.site-footer,.footer-safe,.back-link,.request-top,.textarea-meta,.optional-note,.ai-disclaimer,.consent-note,.case-kicker,.created-at,.tracking-summary>div>span,.tracking-summary small,.timeline-event time,.update-guidance,.contact-card strong,.contact-card span,.metric-label,.case-table th,.case-link>span,.staff-footnote,.message-meta time,.staff-safety-note,.department-contact span,.demo-accounts-note,.demo-account-chip span,.admin-list-item span,.status-pill,.urgency-pill,.category-tag,.route-status,.route-card-footer,.orbit-caption,.visual-index,.aside-copy p,.aside-promise,.aside-help,.success-next p{
+  font-size:max(12px,1em);
+  color:#43544b;
+}
+.timeline-event time,.created-at,.textarea-meta,.optional-note,.ai-disclaimer,.consent-note,.update-guidance,.staff-footnote,.message-meta time,.staff-safety-note,.case-link>span,.metric-label,.case-table th,.campus-chip{
+  font-size:12px!important;
+  color:#43544b!important;
+}
+::placeholder{color:#52635a!important;opacity:1}
+.status-new{background:#f2edda;color:#665111}
+.status-in-progress{background:#e9eef5;color:#2f4c75}
+.status-waiting-for-student{background:#f5e9df;color:#7d471c}
+.status-resolved{background:#e6f0e5;color:#2c5e3c}
+.status-closed{background:#eaedeb;color:#45524a}
+.urgency-high{background:#f6e7e4;color:#823529}
+.urgency-medium{background:#f5efde;color:#6e5314}
+.urgency-low{background:#e8efe6;color:#355938}
+
+.metric-grid-6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.metric-waiting{background:#f5e9df;color:#7d471c}
+.metric-closed{background:#eaedeb;color:#45524a}
+.metric-card-link{transition:transform .15s,border-color .15s}
+.metric-card-link:hover{transform:translateY(-2px);border-color:#0f766e}
+.whitespace-nowrap{white-space:nowrap}
+.student-id-cell{min-width:104px}
+.qa-section{padding:14px 24px;border-bottom:1px solid #ebeee8;background:#fafbf8}
+.qa-section h3{font-size:14px;margin:0 0 8px}
+.qa-section ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px;color:#33463d}
+.reassign-pending-note{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:#fef3c7;color:#78350f;font-size:12px;font-weight:600}
+.audit-date-input{height:34px;padding:0 8px;border:1px solid #dfe5dc;border-radius:6px;background:#fff;font-size:12px;color:#172e2b}
+.audit-pagination{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid #edf0e9;font-size:13px;color:#43544b}
+.audit-page-btns{display:flex;gap:8px}
+@media(max-width:1050px){.metric-grid-6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.metric-grid-6{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Axe/Lighthouse WCAG AA contrast fixes & 390px mobile layout fixes */
+.brand-care,.orbit-caption,.orbit-caption>span,.floating-route-card>p,.visual-index,.visual-index>span,.staff-welcome p,.staff-welcome p strong{
+  color:#3f5148!important;
+}
+.portal-badge{color:#0b5952!important;background:rgba(15,118,110,.14)!important}
+.portal-header-admin .portal-badge{color:#3730a3!important;background:rgba(99,102,241,.14)!important}
+.list-panel-header h2>span{color:#2f4036!important;background:#e7ece3!important}
+
+@media(max-width:680px){
+  .site-header{height:auto;min-height:64px;padding:10px 16px;flex-wrap:wrap;gap:8px}
+  .account-menu{gap:6px}
+  .account-menu .campus-chip{font-size:12px!important;padding:5px 10px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .logout-btn{padding:5px 10px;font-size:12px}
+  .visual-index{position:static;margin-top:8px;text-align:right;font-size:12px!important}
+  .hero-visual-wrap{flex-direction:column;padding-bottom:12px}
+  .staff-list-panel,.admin-page,.staff-page{max-width:100%}
+  .admin-inline-form{flex-direction:column;align-items:stretch}
+}

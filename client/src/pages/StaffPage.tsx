@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, BriefcaseBusiness, Clock3, FileCheck2, Inbox, LoaderCircle, Search } from 'lucide-react';
+import { ArrowUpRight, BriefcaseBusiness, CheckCircle2, Clock3, FileCheck2, Inbox, Lock, MessageCircleQuestion, Search } from 'lucide-react';
 import { api, CaseRecord } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Select, StatusPill, UrgencyPill } from '../components/ui';
+import { LoadingState, Select, StatusPill, UrgencyPill } from '../components/ui';
+
+function getGreeting(name?: string | null): string {
+  const hour = new Date().getHours();
+  const timeWord = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const first = name?.split(' ')[0] || 'team';
+  return `${timeWord}, ${first}.`;
+}
 
 export default function StaffPage() {
   const { user, department } = useAuth();
@@ -34,7 +41,9 @@ export default function StaffPage() {
   const visible = useMemo(
     () =>
       cases.filter((c) =>
-        `${c.id} ${c.summary} ${c.studentId} ${c.department.name}`.toLowerCase().includes(query.toLowerCase())
+        `${c.id} ${c.staffSummary || c.summary} ${c.studentId} ${c.department.name}`
+          .toLowerCase()
+          .includes(query.toLowerCase())
       ),
     [cases, query]
   );
@@ -46,7 +55,7 @@ export default function StaffPage() {
           <div className="eyebrow">
             <BriefcaseBusiness size={14} /> {department?.name || 'STAFF WORKSPACE'}
           </div>
-          <h1>Good morning, {user?.name?.split(' ')[0] || 'team'}.</h1>
+          <h1>{getGreeting(user?.name)}</h1>
           <p>
             Viewing requests assigned to <strong>{department?.name || 'your department'}</strong>.
           </p>
@@ -56,12 +65,14 @@ export default function StaffPage() {
         </span>
       </div>
 
-      <div className="metric-grid">
+      <div className="metric-grid metric-grid-6">
         {[
           { label: 'All requests', value: dashboard?.total ?? '—', icon: Inbox, kind: 'total' },
           { label: 'New', value: dashboard?.new ?? '—', icon: FileCheck2, kind: 'new' },
           { label: 'In progress', value: dashboard?.inProgress ?? '—', icon: Clock3, kind: 'progress' },
-          { label: 'Resolved', value: dashboard?.resolved ?? '—', icon: FileCheck2, kind: 'resolved' },
+          { label: 'Waiting for Student', value: dashboard?.waiting ?? '—', icon: MessageCircleQuestion, kind: 'waiting' },
+          { label: 'Resolved', value: dashboard?.resolved ?? '—', icon: CheckCircle2, kind: 'resolved' },
+          { label: 'Closed', value: dashboard?.closed ?? '—', icon: Lock, kind: 'closed' },
         ].map((m) => (
           <article key={m.kind} className="metric-card">
             <span className={`metric-icon metric-${m.kind}`}>
@@ -111,9 +122,7 @@ export default function StaffPage() {
         </div>
 
         {busy ? (
-          <div className="loading-state">
-            <LoaderCircle className="spin" /> Loading the request queue…
-          </div>
+          <LoadingState message="Loading the request queue…" />
         ) : error ? (
           <div className="error-message">{error}</div>
         ) : visible.length === 0 ? (
@@ -130,7 +139,7 @@ export default function StaffPage() {
               <thead>
                 <tr>
                   <th>Request</th>
-                  <th>Student</th>
+                  <th className="whitespace-nowrap">Student</th>
                   <th>Priority</th>
                   <th>Assigned team</th>
                   <th>Status</th>
@@ -153,10 +162,10 @@ export default function StaffPage() {
                       <td>
                         <Link className="case-link" to={`/staff/cases/${c.id}`}>
                           <span>{c.id}</span>
-                          <strong>{c.summary}</strong>
+                          <strong>{c.staffSummary || c.summary}</strong>
                         </Link>
                       </td>
-                      <td>{c.studentId}</td>
+                      <td className="whitespace-nowrap student-id-cell">{c.studentId}</td>
                       <td>
                         <UrgencyPill urgency={c.urgency} />
                       </td>
@@ -164,7 +173,9 @@ export default function StaffPage() {
                       <td>
                         <StatusPill status={c.status} />
                       </td>
-                      <td>{new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(c.createdAt))}</td>
+                      <td className="whitespace-nowrap">
+                        {new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(c.createdAt))}
+                      </td>
                       <td>
                         <Link className="row-open" to={`/staff/cases/${c.id}`} aria-label={`Open ${c.id}`}>
                           <ArrowUpRight size={16} />

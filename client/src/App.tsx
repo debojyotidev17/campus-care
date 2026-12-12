@@ -11,6 +11,7 @@ import AdminDepartmentsPage from './pages/AdminDepartmentsPage';
 import AdminRoutingPage from './pages/AdminRoutingPage';
 import AdminStaffPage from './pages/AdminStaffPage';
 import AdminAuditPage from './pages/AdminAuditPage';
+import AdminCasesPage from './pages/AdminCasesPage';
 import { AuthProvider, PortalLoginPage, RequireRole, useAuth } from './lib/auth';
 import './styles.css';
 
@@ -37,11 +38,14 @@ function StudentHeader() {
         </span>
       </Link>
       <nav className={`main-nav ${mobileOpen ? 'nav-open' : ''}`} aria-label="Student navigation">
-        {[
-          { to: '/', label: 'Home', end: true },
-          { to: '/student/new', label: 'New request' },
-          { to: '/student/cases', label: 'My requests' },
-        ].map((item) => (
+        {(user?.role === 'student'
+          ? [
+              { to: '/', label: 'Home', end: true },
+              { to: '/student/new', label: 'New request' },
+              { to: '/student/cases', label: 'My requests' },
+            ]
+          : [{ to: '/', label: 'Home', end: true }]
+        ).map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setMobileOpen(false)}>
             {({ isActive }) => (
               <>
@@ -178,6 +182,7 @@ function AdminHeader() {
             { to: '/admin/departments', label: 'Departments' },
             { to: '/admin/routing', label: 'Routing' },
             { to: '/admin/staff', label: 'Staff' },
+            { to: '/admin/cases', label: 'Cases' },
             { to: '/admin/audit', label: 'Audit' },
           ].map((item) => (
             <NavLink key={item.to} to={item.to} onClick={() => setMobileOpen(false)}>
@@ -359,6 +364,22 @@ function Shell() {
                 element={
                   <RequireRole role="admin" loginPath="/admin/login">
                     <AdminAuditPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/admin/cases"
+                element={
+                  <RequireRole role="admin" loginPath="/admin/login">
+                    <AdminCasesPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/admin/cases/:id"
+                element={
+                  <RequireRole role="admin" loginPath="/admin/login">
+                    <AdminCasesPage />
                   </RequireRole>
                 }
               />

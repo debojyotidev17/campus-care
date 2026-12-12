@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Building2, Check, LoaderCircle, Plus } from 'lucide-react';
 import { api, Department } from '../lib/api';
-import { Button } from '../components/ui';
+import { Button, LoadingState } from '../components/ui';
 
 export default function AdminDepartmentsPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -136,9 +136,7 @@ export default function AdminDepartmentsPage() {
       </div>
 
       {busy ? (
-        <div className="loading-state">
-          <LoaderCircle className="spin" /> Loading departments…
-        </div>
+        <LoadingState message="Loading departments…" />
       ) : (
         <div className="admin-split">
           <aside className="admin-list">

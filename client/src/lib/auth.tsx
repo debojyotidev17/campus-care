@@ -2,14 +2,15 @@ import { createContext, FormEvent, ReactNode, useContext, useEffect, useState } 
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, KeyRound, LoaderCircle, LockKeyhole, ShieldAlert } from 'lucide-react';
 import { api, AuthMeResponse, Department, Role, SafeUser } from './api';
-import { Button } from '../components/ui';
+import { Button, LoadingState } from '../components/ui';
 
 type AuthState = {
   user: SafeUser | null;
   department: Department | null;
+  demoMode: boolean;
   loading: boolean;
   refresh: () => Promise<void>;
-  login: (email: string, password: string) => Promise<AuthMeResponse>;
+  login: (email: string, password: string, portal: Role) => Promise<AuthMeResponse>;
   logout: () => Promise<void>;
 };
 
@@ -18,16 +19,20 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SafeUser | null>(null);
   const [department, setDepartment] = useState<Department | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const refresh = async () => {
     try {
-      const res = await api.me();
-      setUser(res.user);
-      setDepartment(res.department);
-    } catch {
-      setUser(null);
-      setDepartment(null);
+      const [cfgRes, meRes] = await Promise.allSettled([api.authConfig(), api.me()]);
+      if (cfgRes.status === 'fulfilled') setDemoMode(Boolean(cfgRes.value.demoMode));
+      if (meRes.status === 'fulfilled') {
+        setUser(meRes.value.user);
+        setDepartment(meRes.value.department);
+      } else {
+        setUser(null);
+        setDepartment(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -37,8 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh();
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const res = await api.login(email, password);
+  const login = async (email: string, password: string, portal: Role) => {
+    const res = await api.login(email, password, portal);
     setUser(res.user);
     setDepartment(res.department);
     return res;
@@ -54,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, department, loading, refresh, login, logout }}>
+    <AuthContext.Provider value={{ user, department, demoMode, loading, refresh, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
@@ -110,8 +115,8 @@ export function RequireRole({
 
   if (loading) {
     return (
-      <main className="page-width loading-state">
-        <LoaderCircle className="spin" /> Checking session…
+      <main className="page-width">
+        <LoadingState message="Checking session…" />
       </main>
     );
   }
@@ -151,7 +156,7 @@ export function PortalLoginPage({
   subtitle: string;
   defaultRedirect: string;
 }) {
-  const { user, login } = useAuth();
+  const { user, demoMode, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -170,14 +175,10 @@ export function PortalLoginPage({
     setError('');
     setBusy(true);
     try {
-      const res = await login(email, password);
-      if (res.user.role !== role) {
-        setError(`This account has role "${res.user.role}". Please sign in with a ${role} account.`);
-      } else {
-        navigate(from, { replace: true });
-      }
+      await login(email, password, role);
+      navigate(from, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed.');
+      setError(err instanceof Error ? err.message : 'Invalid email or password.');
     } finally {
       setBusy(false);
     }
@@ -218,7 +219,7 @@ export function PortalLoginPage({
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter demo password"
+              placeholder="Enter password"
             />
           </label>
           {error && (
@@ -239,32 +240,34 @@ export function PortalLoginPage({
           </Button>
         </form>
 
-        <div className="demo-accounts-box">
-          <div className="demo-accounts-head">
-            <KeyRound size={14} />
-            <strong>Demo accounts</strong>
+        {demoMode && (
+          <div className="demo-accounts-box">
+            <div className="demo-accounts-head">
+              <KeyRound size={14} />
+              <strong>Demo accounts</strong>
+            </div>
+            <p className="demo-accounts-note">Select any demo account to prefill credentials:</p>
+            <div className="demo-account-list">
+              {hints.map((h) => (
+                <button
+                  key={h.email}
+                  type="button"
+                  className="demo-account-chip"
+                  onClick={() => {
+                    setEmail(h.email);
+                    setPassword(h.password);
+                    setError('');
+                  }}
+                >
+                  <strong>{h.label}</strong>
+                  <span>
+                    {h.email} · <code>{h.password}</code>
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-          <p className="demo-accounts-note">Select any demo account to prefill credentials:</p>
-          <div className="demo-account-list">
-            {hints.map((h) => (
-              <button
-                key={h.email}
-                type="button"
-                className="demo-account-chip"
-                onClick={() => {
-                  setEmail(h.email);
-                  setPassword(h.password);
-                  setError('');
-                }}
-              >
-                <strong>{h.label}</strong>
-                <span>
-                  {h.email} · <code>{h.password}</code>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+        )}
       </section>
     </main>
   );

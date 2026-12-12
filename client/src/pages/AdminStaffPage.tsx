@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { LoaderCircle, Plus, Users } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
 import { api, Department, SafeUser } from '../lib/api';
-import { Button, Select } from '../components/ui';
+import { useAuth } from '../lib/auth';
+import { Button, LoadingState, Select } from '../components/ui';
 
 export default function AdminStaffPage() {
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<SafeUser[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [busy, setBusy] = useState(true);
@@ -36,6 +38,10 @@ export default function AdminStaffPage() {
     e.preventDefault();
     setError('');
     setNotice('');
+    if (password.length < 10) {
+      setError('Password must be at least 10 characters.');
+      return;
+    }
     try {
       const created = await api.adminCreateUser({
         name,
@@ -60,7 +66,7 @@ export default function AdminStaffPage() {
     try {
       const updated = await api.adminUpdateUser(u.id, { active: !u.active });
       setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
-      setNotice(`${updated.name} is now ${updated.active ? 'active' : 'inactive'}.`);
+      setNotice(`${updated.name} is now ${updated.active ? 'active' : 'disabled'}.`);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -86,7 +92,7 @@ export default function AdminStaffPage() {
             <Users size={14} /> ADMIN · STAFF ACCOUNTS
           </div>
           <h1>Staff &amp; User Accounts</h1>
-          <p>Create staff accounts, assign departments, and enable or disable access.</p>
+          <p>Create staff accounts (minimum 10-character password), assign departments, and manage access.</p>
         </div>
       </div>
 
@@ -107,8 +113,8 @@ export default function AdminStaffPage() {
           <input
             required
             type="password"
-            minLength={6}
-            placeholder="Password (min 6 chars)"
+            minLength={10}
+            placeholder="Password (min 10 chars)"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -124,9 +130,7 @@ export default function AdminStaffPage() {
       </section>
 
       {busy ? (
-        <div className="loading-state">
-          <LoaderCircle className="spin" /> Loading accounts…
-        </div>
+        <LoadingState message="Loading accounts…" />
       ) : (
         <section className="staff-list-panel">
           <div className="case-table-wrap">
@@ -168,7 +172,12 @@ export default function AdminStaffPage() {
                       </span>
                     </td>
                     <td>
-                      <Button size="sm" variant="secondary" onClick={() => toggleActive(u)}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={u.id === currentUser?.id}
+                        onClick={() => toggleActive(u)}
+                      >
                         {u.active ? 'Disable' : 'Enable'}
                       </Button>
                     </td>

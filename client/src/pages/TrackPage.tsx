@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, FileText, LoaderCircle, MessageSquareText, RefreshCw, Search, Send, ShieldCheck } from 'lucide-react';
 import { api, CaseRecord, formatDate } from '../lib/api';
-import { Button, StatusPill, UrgencyPill } from '../components/ui';
+import { Button, LoadingState, StatusPill, UrgencyPill } from '../components/ui';
 
 export default function TrackPage() {
   const { id: routeId } = useParams();
@@ -65,11 +65,12 @@ export default function TrackPage() {
 
   async function sendUpdate(e: FormEvent) {
     e.preventDefault();
-    if (!record || !message.trim()) return;
+    if (!record || !message.trim() || sending) return;
     setSending(true);
     setError('');
+    const key = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
     try {
-      const result = await api.addMessage(record.id, message.trim());
+      const result = await api.addMessage(record.id, message.trim(), key);
       setRecord(result);
       setMessage('');
       loadList();
@@ -101,7 +102,7 @@ export default function TrackPage() {
           id="case-id"
           value={id}
           onChange={(e) => setId(e.target.value)}
-          placeholder="For example, CC-8A91F0C2"
+          placeholder="For example, CC-1025"
         />
         <Button type="submit" disabled={loading || !id.trim()}>
           {loading ? <LoaderCircle size={16} className="spin" /> : 'Find request'}
@@ -128,9 +129,7 @@ export default function TrackPage() {
             </Button>
           </div>
           {loadingList ? (
-            <div className="loading-state">
-              <LoaderCircle className="spin" /> Loading your requests…
-            </div>
+            <LoadingState message="Loading your requests…" />
           ) : myCases.length === 0 ? (
             <div className="empty-state">
               <h3>No requests yet.</h3>
@@ -157,7 +156,7 @@ export default function TrackPage() {
                       <td>
                         <Link className="case-link" to={`/student/cases/${c.id}`}>
                           <span>{c.id}</span>
-                          <strong>{c.summary}</strong>
+                          <strong>{c.studentSummary || c.summary}</strong>
                         </Link>
                       </td>
                       <td>{c.department.name}</td>
@@ -187,7 +186,7 @@ export default function TrackPage() {
           <div className="tracking-head">
             <div>
               <span className="case-kicker">CASE {record.id}</span>
-              <h2>{record.summary}</h2>
+              <h2>{record.studentSummary || record.summary}</h2>
               <span className="created-at">Created {formatDate(record.createdAt)}</span>
             </div>
             <StatusPill status={record.status} />
@@ -209,6 +208,20 @@ export default function TrackPage() {
               </strong>
             </div>
           </div>
+
+          {record.qa && record.qa.length > 0 && (
+            <div className="qa-section">
+              <h3>Details you provided</h3>
+              <ul>
+                {record.qa.map((item, idx) => (
+                  <li key={idx}>
+                    <strong>{item.question}</strong> {item.answer}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="tracking-columns">
             <div className="timeline-panel">
               <div className="panel-title">
@@ -216,8 +229,8 @@ export default function TrackPage() {
                   <RefreshCw size={15} />
                 </span>
                 <div>
-                  <h3>Request activity</h3>
-                  <p>See the latest steps taken on your request.</p>
+                  <h3>Request activity &amp; updates</h3>
+                  <p>See every status change, staff comment, and student update.</p>
                 </div>
               </div>
               <div className="activity-timeline">
@@ -242,30 +255,40 @@ export default function TrackPage() {
                   <p>Share a new detail with the support team.</p>
                 </div>
               </div>
-              <form onSubmit={sendUpdate}>
-                <label className="sr-only" htmlFor="case-update">
-                  New information
-                </label>
-                <textarea
-                  id="case-update"
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Add information that may help the team…"
-                  maxLength={2000}
-                />
-                <div className="update-guidance">
-                  <ShieldCheck size={14} /> New details may change which team is best suited to help.
+              {record.status === 'Closed' ? (
+                <div className="waiting-banner">
+                  <MessageSquareText size={17} />
+                  <div>
+                    <strong>This request is closed.</strong>
+                    <span>Please start a new request if you need additional help.</span>
+                  </div>
                 </div>
-                <Button type="submit" disabled={sending || message.trim().length < 2}>
-                  {sending ? (
-                    <LoaderCircle size={15} className="spin" />
-                  ) : (
-                    <>
-                      Send update <Send size={14} />
-                    </>
-                  )}
-                </Button>
-              </form>
+              ) : (
+                <form onSubmit={sendUpdate}>
+                  <label className="sr-only" htmlFor="case-update">
+                    New information
+                  </label>
+                  <textarea
+                    id="case-update"
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Add information that may help the team…"
+                    maxLength={2000}
+                  />
+                  <div className="update-guidance">
+                    <ShieldCheck size={14} /> New details may change which team is best suited to help.
+                  </div>
+                  <Button type="submit" disabled={sending || message.trim().length < 2}>
+                    {sending ? (
+                      <LoaderCircle size={15} className="spin" />
+                    ) : (
+                      <>
+                        Send update <Send size={14} />
+                      </>
+                    )}
+                  </Button>
+                </form>
+              )}
               <div className="contact-card">
                 <strong>Need to contact the team directly?</strong>
                 <a href={`mailto:${record.department.email}`}>
@@ -280,7 +303,7 @@ export default function TrackPage() {
               <MessageSquareText size={17} />
               <div>
                 <strong>The team needs a little more information.</strong>
-                <span>Add an update above and your request will return to the team.</span>
+                <span>Add an update above and your request will return to In Progress.</span>
               </div>
             </div>
           )}

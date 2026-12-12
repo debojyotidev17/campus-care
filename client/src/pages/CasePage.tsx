@@ -2,12 +2,12 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, LoaderCircle, MessageSquareText, Send, UserRound } from 'lucide-react';
 import { api, CaseRecord, Department, formatDate } from '../lib/api';
-import { Button, Select, StatusPill, UrgencyPill } from '../components/ui';
+import { Button, LoadingState, Select, StatusPill, UrgencyPill } from '../components/ui';
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
-  New: ['New', 'In Progress', 'Waiting for Student', 'Resolved', 'Closed'],
-  'In Progress': ['In Progress', 'Waiting for Student', 'Resolved', 'Closed'],
-  'Waiting for Student': ['Waiting for Student', 'In Progress', 'Resolved', 'Closed'],
+  New: ['New', 'In Progress', 'Waiting for Student', 'Resolved'],
+  'In Progress': ['In Progress', 'Waiting for Student', 'Resolved'],
+  'Waiting for Student': ['Waiting for Student', 'In Progress'],
   Resolved: ['Resolved', 'Closed', 'In Progress'],
   Closed: ['Closed'],
 };
@@ -43,7 +43,7 @@ export default function CasePage() {
   }, [id]);
 
   async function saveStatus() {
-    if (!record) return;
+    if (!record || saving) return;
     setSaving(true);
     setError('');
     try {
@@ -58,7 +58,7 @@ export default function CasePage() {
   }
 
   async function reassign() {
-    if (!record || departmentId === record.departmentId) return;
+    if (!record || departmentId === record.departmentId || saving) return;
     if (reason.trim().length < 3) {
       setError('Please provide a reassignment reason (at least 3 characters).');
       return;
@@ -77,11 +77,12 @@ export default function CasePage() {
 
   async function addComment(e: FormEvent) {
     e.preventDefault();
-    if (!record || !comment.trim()) return;
+    if (!record || !comment.trim() || saving) return;
     setSaving(true);
     setError('');
+    const key = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
     try {
-      const updated = await api.addMessage(record.id, comment.trim());
+      const updated = await api.addMessage(record.id, comment.trim(), key);
       setRecord(updated);
       setComment('');
     } catch (e) {
@@ -92,7 +93,7 @@ export default function CasePage() {
   }
 
   async function requestInfo() {
-    if (!record) return;
+    if (!record || saving) return;
     setSaving(true);
     setError('');
     try {
@@ -108,8 +109,8 @@ export default function CasePage() {
 
   if (busy) {
     return (
-      <main className="page-width loading-state">
-        <LoaderCircle className="spin" /> Loading case…
+      <main className="page-width">
+        <LoadingState message="Loading case…" />
       </main>
     );
   }
@@ -125,6 +126,8 @@ export default function CasePage() {
   }
 
   const allowedStatuses = VALID_TRANSITIONS[record.status] || [record.status];
+  const pendingDept = departments.find((d) => d.id === departmentId);
+  const canRequestInfo = VALID_TRANSITIONS[record.status]?.includes('Waiting for Student');
 
   return (
     <main className="page-width case-detail-page">
@@ -136,7 +139,7 @@ export default function CasePage() {
           <div className="eyebrow">
             CASE {record.id} <span className="eyebrow-divider" /> RECEIVED {formatDate(record.createdAt)}
           </div>
-          <h1>{record.summary}</h1>
+          <h1>{record.staffSummary || record.summary}</h1>
           <p>Submitted by {record.studentId}</p>
         </div>
         <div className="case-detail-badges">
@@ -166,6 +169,7 @@ export default function CasePage() {
               </span>
             </div>
           </section>
+
           <section className="detail-panel">
             <div className="panel-title">
               <span className="panel-icon">
@@ -211,12 +215,13 @@ export default function CasePage() {
                 )}
               </Button>
             </form>
-            {record.status !== 'Closed' && record.status !== 'Waiting for Student' && (
+            {canRequestInfo && (
               <button className="request-info-action" onClick={requestInfo} disabled={saving}>
                 <MessageSquareText size={15} /> Request more information from student
               </button>
             )}
           </section>
+
           <section className="detail-panel">
             <div className="panel-title">
               <span className="panel-icon">
@@ -265,6 +270,9 @@ export default function CasePage() {
               options={departments.map((d) => ({ value: d.id, label: d.name }))}
             />
           </label>
+          {departmentId !== record.departmentId && pendingDept && (
+            <p className="reassign-pending-note">Will move to {pendingDept.name} after you confirm.</p>
+          )}
           <label className="field-label">
             Reassignment reason (required)
             <input
@@ -285,7 +293,7 @@ export default function CasePage() {
             <span>{record.department.phone}</span>
           </div>
           <p className="staff-safety-note">
-            Reassigning moves this case out of your department queue immediately.
+            Reassigning resets status to New and moves this case out of your department queue immediately.
           </p>
         </aside>
       </div>

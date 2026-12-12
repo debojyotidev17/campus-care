@@ -30,6 +30,8 @@ export type Triage = {
   category: string;
   issueType: string;
   summary: string;
+  studentSummary: string;
+  staffSummary: string;
   urgency: 'Low' | 'Medium' | 'High';
   missingInfo: string[];
   questions: string[];
@@ -43,6 +45,8 @@ export type CaseRecord = {
   studentId: string;
   description: string;
   summary: string;
+  studentSummary: string;
+  staffSummary: string;
   category: string;
   issueType: string;
   urgency: 'Low' | 'Medium' | 'High';
@@ -54,12 +58,14 @@ export type CaseRecord = {
   updatedAt: string;
   events: any[];
   messages: any[];
+  qa?: Array<{ question: string; answer: string }>;
 };
 
 export type RoutingRule = {
   id: string;
   issueType: string;
   category: string;
+  keywords: string[];
   departmentId: string;
   active: boolean;
   updatedAt: string;
@@ -68,6 +74,7 @@ export type RoutingRule = {
 export type AuditEntry = {
   id: number;
   userId: string | null;
+  userName: string | null;
   role: string | null;
   action: string;
   entity: string;
@@ -94,8 +101,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   // Auth
-  login: (email: string, password: string) =>
-    request<AuthMeResponse>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  authConfig: () => request<{ demoMode: boolean }>('/api/auth/config'),
+  login: (email: string, password: string, portal?: Role) =>
+    request<AuthMeResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, portal }),
+    }),
   logout: () => request<{ status: string }>('/api/auth/logout', { method: 'POST' }),
   me: () => request<AuthMeResponse>('/api/auth/me'),
 
@@ -116,10 +127,10 @@ export const api = {
   createCase: (payload: object) => request<CaseRecord>('/api/cases', { method: 'POST', body: JSON.stringify(payload) }),
   myCases: (params = '') => request<CaseRecord[]>(`/api/cases${params ? `?${params}` : ''}`),
   getCase: (id: string) => request<CaseRecord>(`/api/cases/${encodeURIComponent(id)}`),
-  addMessage: (id: string, message: string) =>
+  addMessage: (id: string, message: string, idempotencyKey?: string) =>
     request<CaseRecord>(`/api/cases/${encodeURIComponent(id)}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, idempotencyKey }),
     }),
   updateCase: (id: string, payload: object) =>
     request<CaseRecord>(`/api/cases/${encodeURIComponent(id)}`, {
@@ -161,9 +172,13 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  adminAudit: () => request<AuditEntry[]>('/api/admin/audit'),
+  adminAudit: (params = '') =>
+    request<{ items: AuditEntry[]; total: number; page: number; pageSize: number }>(
+      `/api/admin/audit${params ? `?${params}` : ''}`
+    ),
   adminStatus: () => request<any>('/api/admin/status'),
-  adminCases: () => request<CaseRecord[]>('/api/admin/cases'),
+  adminCases: (params = '') => request<CaseRecord[]>(`/api/admin/cases${params ? `?${params}` : ''}`),
+  adminCase: (id: string) => request<CaseRecord>(`/api/admin/cases/${encodeURIComponent(id)}`),
 };
 
 export function formatDate(date: string) {

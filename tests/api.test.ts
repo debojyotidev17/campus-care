@@ -14,6 +14,7 @@ beforeAll(async()=>{
  process.env.NODE_ENV='test';
  const server=await import('../server/src/index.js');
  const database=await import('../server/src/db.js');
+ process.env.GEMINI_API_KEY='';
  app=server.app;db=database.db;
  studentAgent=request.agent(app);
  await studentAgent.post('/api/auth/login').send({email:'maya.student@northstar.edu',password:'Student@123'}).expect(200);
@@ -56,9 +57,9 @@ describe('CampusCare REST API',()=>{
   const award=await request(app).post('/api/ai/analyze').send({description:'My scholarship award has not been credited to my account.'}).expect(200);
   expect(award.body.triage.category).toBe('Scholarship');
   expect(award.body.triage.issueType).toBe('Scholarship disbursement');
-  expect(award.body.triage.questions).toContain('Do you have your scholarship application or award ID?');
+  expect(award.body.triage.questions).toContain('Do you have your application or award ID?');
   const identified=await request(app).post('/api/ai/analyze').send({description:'My scholarship award has not arrived. Award ID: AW-4182.'}).expect(200);
-  expect(identified.body.triage.questions).not.toContain('Do you have your scholarship application or award ID?');
+  expect(identified.body.triage.questions).not.toContain('Do you have your application or award ID?');
  });
  it('creates, lists, tracks, filters, and validates cases',async()=>{
   await studentAgent.post('/api/cases').send({description:'short'}).expect(400);

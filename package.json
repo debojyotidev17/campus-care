@@ -9,6 +9,7 @@
     "dev:web": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "start": "tsx server/src/index.ts",
+    "reset": "tsx server/scripts/reset.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:api": "vitest run tests/api.test.ts"
@@ -19,6 +20,7 @@
     "@radix-ui/react-select": "^2.4.4",
     "@radix-ui/react-slot": "^1.5.3",
     "@react-three/fiber": "^9.8.2",
+    "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -36,6 +38,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/bcryptjs": "^2.4.6",
     "@types/better-sqlite3": "^9.6.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",

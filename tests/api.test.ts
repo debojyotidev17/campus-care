@@ -4,12 +4,26 @@ import type { Express } from 'express';
 
 let app:Express;
 let db:any;
+let studentAgent: ReturnType<typeof request.agent>;
+let schStaffAgent: ReturnType<typeof request.agent>;
+let secStaffAgent: ReturnType<typeof request.agent>;
+let accStaffAgent: ReturnType<typeof request.agent>;
+
 beforeAll(async()=>{
  process.env.DATABASE_PATH=':memory:';
  process.env.NODE_ENV='test';
  const server=await import('../server/src/index.js');
  const database=await import('../server/src/db.js');
+ process.env.GEMINI_API_KEY='';
  app=server.app;db=database.db;
+ studentAgent=request.agent(app);
+ await studentAgent.post('/api/auth/login').send({email:'maya.student@northstar.edu',password:'Student@123'}).expect(200);
+ schStaffAgent=request.agent(app);
+ await schStaffAgent.post('/api/auth/login').send({email:'scholarships.staff@northstar.edu',password:'Staff@123'}).expect(200);
+ secStaffAgent=request.agent(app);
+ await secStaffAgent.post('/api/auth/login').send({email:'studentsection.staff@northstar.edu',password:'Staff@123'}).expect(200);
+ accStaffAgent=request.agent(app);
+ await accStaffAgent.post('/api/auth/login').send({email:'accounts.staff@northstar.edu',password:'Staff@123'}).expect(200);
 });
 beforeEach(()=>{db.exec('DELETE FROM case_events; DELETE FROM case_messages; DELETE FROM cases;');});
 const initial={studentId:'STU-TEST-001',description:'My scholarship payment has not arrived and I have a tuition fee deadline tomorrow.',summary:'Scholarship payment has not arrived before an upcoming fee deadline.',category:'Scholarship',issueType:'Scholarship disbursement',urgency:'High',missingInfo:['Scholarship application ID'],departmentId:'scholarships',answers:['My award reference is AW-41.']};
@@ -43,35 +57,35 @@ describe('CampusCare REST API',()=>{
   const award=await request(app).post('/api/ai/analyze').send({description:'My scholarship award has not been credited to my account.'}).expect(200);
   expect(award.body.triage.category).toBe('Scholarship');
   expect(award.body.triage.issueType).toBe('Scholarship disbursement');
-  expect(award.body.triage.questions).toContain('Do you have your scholarship application or award ID?');
+  expect(award.body.triage.questions).toContain('Do you have your application or award ID?');
   const identified=await request(app).post('/api/ai/analyze').send({description:'My scholarship award has not arrived. Award ID: AW-4182.'}).expect(200);
-  expect(identified.body.triage.questions).not.toContain('Do you have your scholarship application or award ID?');
+  expect(identified.body.triage.questions).not.toContain('Do you have your application or award ID?');
  });
  it('creates, lists, tracks, filters, and validates cases',async()=>{
-  await request(app).post('/api/cases').send({description:'short'}).expect(400);
-  const created=await request(app).post('/api/cases').send(initial).expect(201);
+  await studentAgent.post('/api/cases').send({description:'short'}).expect(400);
+  const created=await studentAgent.post('/api/cases').send(initial).expect(201);
   expect(created.body.id).toMatch(/^CC-/);expect(created.body.departmentId).toBe('scholarships');expect(created.body.events).toHaveLength(1);expect(created.body.messages).toHaveLength(2);
-  await request(app).get(`/api/cases/${created.body.id}`).expect(200);
-  expect((await request(app).get('/api/cases').query({departmentId:'scholarships'})).body).toHaveLength(1);
-  expect((await request(app).get('/api/cases').query({status:'In Progress'})).body).toHaveLength(0);
-  await request(app).get(`/api/cases/${created.body.id}/events`).expect(200);
-  await request(app).get('/api/cases/CC-NOPE0000').expect(404);
+  await studentAgent.get(`/api/cases/${created.body.id}`).expect(200);
+  expect((await studentAgent.get('/api/cases')).body).toHaveLength(1);
+  expect((await studentAgent.get('/api/cases').query({status:'In Progress'})).body).toHaveLength(0);
+  await studentAgent.get(`/api/cases/${created.body.id}/events`).expect(200);
+  await studentAgent.get('/api/cases/CC-NOPE0000').expect(404);
  });
  it('updates status, validates it, accepts updates, and adaptively reroutes with history',async()=>{
-  const created=await request(app).post('/api/cases').send(initial).expect(201);const id=created.body.id;
-  await request(app).patch(`/api/cases/${id}`).send({status:'Not a status'}).expect(400);
-  await request(app).patch(`/api/cases/${id}`).send({status:'In Progress'}).expect(200);
-  await request(app).post(`/api/cases/${id}/messages`).send({sender:'Robot',message:'hi'}).expect(400);
-  await request(app).post(`/api/cases/${id}/messages`).send({sender:'Student',message:'I found out my enrollment verification is still pending.'}).expect(201).then(res=>{
+  const created=await studentAgent.post('/api/cases').send(initial).expect(201);const id=created.body.id;
+  await schStaffAgent.patch(`/api/cases/${id}`).send({status:'Not a status'}).expect(400);
+  await schStaffAgent.patch(`/api/cases/${id}`).send({status:'In Progress'}).expect(200);
+  await studentAgent.post(`/api/cases/${id}/messages`).send({message:'x'}).expect(400);
+  await studentAgent.post(`/api/cases/${id}/messages`).send({message:'I found out my enrollment verification is still pending.'}).expect(201).then(res=>{
    expect(res.body.departmentId).toBe('student-section');expect(res.body.status).toBe('New');expect(res.body.events.some((e:any)=>e.eventType==='reassigned')).toBe(true);
   });
-  await request(app).patch(`/api/cases/${id}/reassign`).send({departmentId:'unknown'}).expect(400);
-  await request(app).patch(`/api/cases/${id}/reassign`).send({departmentId:'scholarships',reason:'Enrollment is verified.'}).expect(200).then(res=>expect(res.body.departmentId).toBe('scholarships'));
+  await secStaffAgent.patch(`/api/cases/${id}/reassign`).send({departmentId:'unknown',reason:'Invalid target'}).expect(400);
+  await secStaffAgent.patch(`/api/cases/${id}/reassign`).send({departmentId:'scholarships',reason:'Enrollment is verified.'}).expect(200).then(res=>expect(res.body.departmentId).toBe('scholarships'));
  });
  it('serves staff metrics and department-specific queues',async()=>{
-  await request(app).post('/api/cases').send(initial).expect(201);
-  expect((await request(app).get('/api/staff/dashboard').query({departmentId:'scholarships'})).body.total).toBe(1);
-  expect((await request(app).get('/api/staff/dashboard').query({departmentId:'accounts'})).body.total).toBe(0);
-  expect((await request(app).get('/api/staff/cases').query({departmentId:'scholarships'})).body).toHaveLength(1);
+  await studentAgent.post('/api/cases').send(initial).expect(201);
+  expect((await schStaffAgent.get('/api/staff/dashboard')).body.total).toBe(1);
+  expect((await accStaffAgent.get('/api/staff/dashboard')).body.total).toBe(0);
+  expect((await schStaffAgent.get('/api/staff/cases')).body).toHaveLength(1);
  });
 });
